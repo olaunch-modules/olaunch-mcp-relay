@@ -1,0 +1,221 @@
+{
+ "description": "G27 MCP relay test vectors. Canonical JSON is C1 3.2: Python json.dumps(sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False, allow_nan=False) as UTF-8. Keys are Ed25519 from test seeds (never use them for anything else). kid is the RFC 7638 thumbprint. sig and JWS signatures are unpadded base64url Ed25519.",
+ "canonical_cases": [
+  {
+   "name": "flat object, keys out of order",
+   "value": {
+    "b": 1,
+    "a": "x",
+    "c": true,
+    "d": null,
+    "e": false
+   },
+   "canonical_b64": "eyJhIjoieCIsImIiOjEsImMiOnRydWUsImQiOm51bGwsImUiOmZhbHNlfQ==",
+   "sha256": "fe1ce428a11c8314d91a3b8dc161f1c47c4e7777e344ab7c5f59ac7b09a709cc"
+  },
+  {
+   "name": "nested objects and arrays",
+   "value": {
+    "z": [
+     3,
+     2,
+     1,
+     {
+      "y": "b",
+      "x": "a"
+     }
+    ],
+    "a": {
+     "d": [],
+     "c": {}
+    }
+   },
+   "canonical_b64": "eyJhIjp7ImMiOnt9LCJkIjpbXX0sInoiOlszLDIsMSx7IngiOiJhIiwieSI6ImIifV19",
+   "sha256": "2c434258b9f12c9ebbd6d7ec5dc96940c7441daf7b97c030698d027f6bf18c5e"
+  },
+  {
+   "name": "integers",
+   "value": {
+    "zero": 0,
+    "neg": -42,
+    "big": 9007199254740991,
+    "small": -9007199254740991
+   },
+   "canonical_b64": "eyJiaWciOjkwMDcxOTkyNTQ3NDA5OTEsIm5lZyI6LTQyLCJzbWFsbCI6LTkwMDcxOTkyNTQ3NDA5OTEsInplcm8iOjB9",
+   "sha256": "9dc90560869ba69a45eb066bbec0f222d47c9e3c211eec01517d56a836dfb3a1"
+  },
+  {
+   "name": "escapes Python and JSON.stringify share",
+   "value": {
+    "s": "quote \" backslash \\ slash / nl \n cr \r tab \t bs \b ff \f nul \u0000 us \u001f del "
+   },
+   "canonical_b64": "eyJzIjoicXVvdGUgXCIgYmFja3NsYXNoIFxcIHNsYXNoIC8gbmwgXG4gY3IgXHIgdGFiIFx0IGJzIFxiIGZmIFxmIG51bCBcdTAwMDAgdXMgXHUwMDFmIGRlbCB/In0=",
+   "sha256": "0b4fe7cfb68981e946721ebc96c8bfe94f6f38fff506e61c158406e78f0843e1"
+  },
+  {
+   "name": "non-ASCII written as UTF-8, not \\u escapes",
+   "value": {
+    "s": "café 日本     😀"
+   },
+   "canonical_b64": "eyJzIjoiY2Fmw6kg5pel5pysIOKAqCDigKkg8J+YgCJ9",
+   "sha256": "8c3e388e35bebae87c1b39786066d1c9520a669808bb5eef410eba9391a3c56f"
+  },
+  {
+   "name": "keys sorted by code point, not UTF-16 unit",
+   "value": {
+    "ﬁ": 1,
+    "😀": 2,
+    "a": 3,
+    "Z": 4,
+    "é": 5
+   },
+   "canonical_b64": "eyJaIjo0LCJhIjozLCLDqSI6NSwi76yBIjoxLCLwn5iAIjoyfQ==",
+   "sha256": "6b0ec22356004aed156ab64e57be7aaaf3edb58ed55d52eaa09925fb3f9993b3"
+  },
+  {
+   "name": "empty",
+   "value": {},
+   "canonical_b64": "e30=",
+   "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  }
+ ],
+ "hello_cases": [
+  {
+   "name": "a stdio relay",
+   "test_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "jwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+   },
+   "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+   "fingerprint": "5647 5AA7 5463",
+   "challenge": {
+    "type": "challenge",
+    "nonce": "w9R-XeSgXWX3UU5-Binp7UIsd7O7OLalWen7_W4Yv7w",
+    "hub": "server-tools-au-1",
+    "region": "au",
+    "protocol": 1
+   },
+   "signing_input_object": {
+    "client_version": "0.1.0",
+    "hub": "server-tools-au-1",
+    "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+    "nonce": "w9R-XeSgXWX3UU5-Binp7UIsd7O7OLalWen7_W4Yv7w",
+    "region": "au",
+    "relay_uid": "rl_AAAAAAAAAAAAAAAAAAAAAA",
+    "target_kind": "stdio",
+    "ts": 1766275200
+   },
+   "canonical_bytes_b64": "eyJjbGllbnRfdmVyc2lvbiI6IjAuMS4wIiwiaHViIjoic2VydmVyLXRvb2xzLWF1LTEiLCJraWQiOiIxSUcydE1IN0oyd2JKWm5PZjhMSnpRaXRLZjdMTXZvQUVsc3VETVZNNTRZIiwibm9uY2UiOiJ3OVItWGVTZ1hXWDNVVTUtQmlucDdVSXNkN083T0xhbFdlbjdfVzRZdjd3IiwicmVnaW9uIjoiYXUiLCJyZWxheV91aWQiOiJybF9BQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFyZ2V0X2tpbmQiOiJzdGRpbyIsInRzIjoxNzY2Mjc1MjAwfQ==",
+   "canonical_sha256": "3229daedc786c98732141b8865c8fe3eaf09888c42a6a1c69641e82e3980df7d",
+   "sig": "4zshHWg65eWVZYVQ30_I5323dfprk0s1KERihafuh_-dmYvUlGzWhiFOOXDktVM_SzEX9OBc6MQ6VxgvpsIkCA",
+   "hello": {
+    "type": "hello",
+    "protocol": 1,
+    "relay_uid": "rl_AAAAAAAAAAAAAAAAAAAAAA",
+    "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+    "ts": 1766275200,
+    "client_version": "0.1.0",
+    "target_kind": "stdio",
+    "sig": "4zshHWg65eWVZYVQ30_I5323dfprk0s1KERihafuh_-dmYvUlGzWhiFOOXDktVM_SzEX9OBc6MQ6VxgvpsIkCA"
+   }
+  },
+  {
+   "name": "an http relay on another hub",
+   "test_seed_hex": "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00",
+   "jwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "pwRfq88ylz2rPFeWveixODM4TmOn0k44SnMV2A8Nifo"
+   },
+   "kid": "8oG8ujRZMnV2w3F-27RUSG11OhVwwm4qEJjHysXAiao",
+   "fingerprint": "6550 1D3B B7A4",
+   "challenge": {
+    "type": "challenge",
+    "nonce": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+    "hub": "server-tools-uk-2",
+    "region": "uk",
+    "protocol": 1
+   },
+   "signing_input_object": {
+    "client_version": "1.2.3-qa.1",
+    "hub": "server-tools-uk-2",
+    "kid": "8oG8ujRZMnV2w3F-27RUSG11OhVwwm4qEJjHysXAiao",
+    "nonce": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+    "region": "uk",
+    "relay_uid": "rl_Zz9-_0123456789abcdefg",
+    "target_kind": "http",
+    "ts": 1766275261
+   },
+   "canonical_bytes_b64": "eyJjbGllbnRfdmVyc2lvbiI6IjEuMi4zLXFhLjEiLCJodWIiOiJzZXJ2ZXItdG9vbHMtdWstMiIsImtpZCI6IjhvRzh1alJaTW5WMnczRi0yN1JVU0cxMU9oVnd3bTRxRUpqSHlzWEFpYW8iLCJub25jZSI6IkFRSURCQVVHQndnSkNnc01EUTRQRUJFU0V4UVZGaGNZR1JvYkhCMGVIeUEiLCJyZWdpb24iOiJ1ayIsInJlbGF5X3VpZCI6InJsX1p6OS1fMDEyMzQ1Njc4OWFiY2RlZmciLCJ0YXJnZXRfa2luZCI6Imh0dHAiLCJ0cyI6MTc2NjI3NTI2MX0=",
+   "canonical_sha256": "37ca9d97e7c54553d38b39fa127b81099dfa659b5ffa00fde0cc20c65685f45e",
+   "sig": "jTixPfAD8z9EuUSIaRRxp3VGhNpxgw98ML70Q2v5aEfuIZv6Y2dNmjTbnLPxy0ZpFPz_MfYGozb5dlnk2aP6CA",
+   "hello": {
+    "type": "hello",
+    "protocol": 1,
+    "relay_uid": "rl_Zz9-_0123456789abcdefg",
+    "kid": "8oG8ujRZMnV2w3F-27RUSG11OhVwwm4qEJjHysXAiao",
+    "ts": 1766275261,
+    "client_version": "1.2.3-qa.1",
+    "target_kind": "http",
+    "sig": "jTixPfAD8z9EuUSIaRRxp3VGhNpxgw98ML70Q2v5aEfuIZv6Y2dNmjTbnLPxy0ZpFPz_MfYGozb5dlnk2aP6CA"
+   }
+  }
+ ],
+ "poll_jws_cases": [
+  {
+   "name": "a poll",
+   "test_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "header": {
+    "alg": "EdDSA",
+    "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+    "typ": "olaunch-mcp-relay-poll"
+   },
+   "payload": {
+    "request_id": "rq_0123456789",
+    "poll_secret": "ps_abcdefghijklmnopqrstuvwxyz012345",
+    "ts": 1766275203
+   },
+   "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6IjFJRzJ0TUg3SjJ3Ykpabk9mOExKelFpdEtmN0xNdm9BRWxzdURNVk01NFkiLCJ0eXAiOiJvbGF1bmNoLW1jcC1yZWxheS1wb2xsIn0.eyJwb2xsX3NlY3JldCI6InBzX2FiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6MDEyMzQ1IiwicmVxdWVzdF9pZCI6InJxXzAxMjM0NTY3ODkiLCJ0cyI6MTc2NjI3NTIwM30.eid6NxcCYuICYeoLIs7dG4-xCyADYF5Vpd68-mMNrCcegg-Fw6kicsgkf1YntvQVtMQkM9cR7CGm_My5DhLNAQ"
+  }
+ ],
+ "tools_hash_cases": [
+  {
+   "name": "two tools (integers only, so Python reproduces it)",
+   "tools": [
+    {
+     "name": "echo",
+     "description": "Echo the text back",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "maxLength": 1000
+       }
+      },
+      "required": [
+       "text"
+      ]
+     }
+    },
+    {
+     "name": "add",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "a": {
+        "type": "integer"
+       },
+       "b": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   ],
+   "tools_hash": "102f797c83bc0dc54137c8da79ee34d85f587ce5b19c5874d1236fcb5b4cf4ec"
+  }
+ ]
+}

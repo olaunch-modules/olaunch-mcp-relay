@@ -1,0 +1,55 @@
+# Tests on Linux, Windows and macOS, and publishes to npm with provenance when a v* tag is pushed.
+# Publishing uses npm trusted publishing (OIDC): no npm token is stored anywhere. The package's
+# trusted publisher is this repository, this workflow file and the `npm` environment.
+
+name: test and publish
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: |
+          python3 -m pip install --quiet cryptography
+          npm run check-vectors
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing
+        run: npm install -g npm@11.5.1
+      - name: The tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: No install scripts and no dependencies
+        run: node -e "const p=require('./package.json'); if (p.dependencies||p.optionalDependencies||p.peerDependencies||Object.keys(p.scripts||{}).some(s=>/^(pre|post)?install$|^prepare$/.test(s))) process.exit(1)"
+      - run: npm publish --provenance --access public

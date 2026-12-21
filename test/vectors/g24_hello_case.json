@@ -1,0 +1,60 @@
+{
+ "name": "a docker install's hello",
+ "challenge": {
+  "type": "challenge",
+  "nonce": "w9R-XeSgXWX3UU5-Binp7UIsd7O7OLalWen7_W4Yv7w",
+  "hub": "server-tools-au-1",
+  "region": "au",
+  "protocol": 1
+ },
+ "test_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+ "jwk": {
+  "kty": "OKP",
+  "crv": "Ed25519",
+  "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+ },
+ "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+ "signing_input_object": {
+  "nonce": "w9R-XeSgXWX3UU5-Binp7UIsd7O7OLalWen7_W4Yv7w",
+  "hub": "server-tools-au-1",
+  "region": "au",
+  "protocol": 1,
+  "uid": "0123456789abcdef0123456789abcdef",
+  "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+  "declare": {
+   "server_tools_version": "1.0.0",
+   "kind": "docker",
+   "services": [
+    {
+     "name": "odoo",
+     "kind": "docker",
+     "databases": [
+      "powa_prod",
+      "powa_staging"
+     ]
+    },
+    {
+     "name": "odoo-trust",
+     "kind": "docker",
+     "databases": "*"
+    }
+   ],
+   "packs": {
+    "status": true,
+    "odoo_log": true,
+    "journal": true,
+    "web_log": {
+     "access": true,
+     "error": true
+    },
+    "postgres_log": false,
+    "restart": false
+   },
+   "max_concurrent_calls": 4
+  }
+ },
+ "canonical_bytes_b64": "eyJkZWNsYXJlIjp7ImtpbmQiOiJkb2NrZXIiLCJtYXhfY29uY3VycmVudF9jYWxscyI6NCwicGFja3MiOnsiam91cm5hbCI6dHJ1ZSwib2Rvb19sb2ciOnRydWUsInBvc3RncmVzX2xvZyI6ZmFsc2UsInJlc3RhcnQiOmZhbHNlLCJzdGF0dXMiOnRydWUsIndlYl9sb2ciOnsiYWNjZXNzIjp0cnVlLCJlcnJvciI6dHJ1ZX19LCJzZXJ2ZXJfdG9vbHNfdmVyc2lvbiI6IjEuMC4wIiwic2VydmljZXMiOlt7ImRhdGFiYXNlcyI6WyJwb3dhX3Byb2QiLCJwb3dhX3N0YWdpbmciXSwia2luZCI6ImRvY2tlciIsIm5hbWUiOiJvZG9vIn0seyJkYXRhYmFzZXMiOiIqIiwia2luZCI6ImRvY2tlciIsIm5hbWUiOiJvZG9vLXRydXN0In1dfSwiaHViIjoic2VydmVyLXRvb2xzLWF1LTEiLCJraWQiOiIxSUcydE1IN0oyd2JKWm5PZjhMSnpRaXRLZjdMTXZvQUVsc3VETVZNNTRZIiwibm9uY2UiOiJ3OVItWGVTZ1hXWDNVVTUtQmlucDdVSXNkN083T0xhbFdlbjdfVzRZdjd3IiwicHJvdG9jb2wiOjEsInJlZ2lvbiI6ImF1IiwidWlkIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYifQ==",
+ "canonical_sha256": "9273f1d799f5737b16234f7f6621cf611da1e715a977132e855cafcee8a33f1a",
+ "sig": "92gfrz-GPVPi_CIOaEiWlhTCVEipJyYO8xga6pYfWmu3FtgZnYXg1MjDfY9x7KNMKPsUmD4MKgxKOV7rV14HAA",
+ "source": "olaunch-mcp-runner catalogue/vectors/server_tools_protocol_v1.json signing_cases[0] (G24 hello)"
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@olaunch/mcp-relay",
+  "version": "0.1.0",
+  "description": "Connect a local MCP server to OLaunch over one outbound, key-signed WebSocket. Nothing listens on your machine.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "mcp-relay": "bin/mcp-relay.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
+    "vectors": "node scripts/make-vectors.js",
+    "check-vectors": "python3 scripts/check_vectors.py test/vectors/relay_vectors.json test/vectors/g24_hello_case.json"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "olaunch",
+    "relay"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
