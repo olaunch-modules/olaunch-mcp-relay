@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { startFakeHq } from './helpers/fake-hq.js';
+import { startFakeHq, APPROVER } from './helpers/fake-hq.js';
 import { startFakeHub } from './helpers/fake-hub.js';
 import { startCountingProxy } from './helpers/proxy.js';
 import { startHttpMcp } from './fixtures/http-server.js';
@@ -42,9 +42,11 @@ function home() {
   return dir;
 }
 
-// Runs the command. out/err collect its output; waitFor resolves when a pattern shows up.
-function run(args, { relayHome, env = {} }) {
-  const child = spawn(process.execPath, [BIN, ...args], {
+// Runs the command. out/err collect its output; waitFor resolves when a pattern shows up. Its
+// stdin is no terminal, so a first run needs --approver; every run gets it unless `approver` is
+// null (test/confirm.test.js asks the question on a terminal).
+function run(args, { relayHome, env = {}, approver = APPROVER }) {
+  const child = spawn(process.execPath, [BIN, ...(approver ? ['--approver', approver] : []), ...args], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       PATH: process.env.PATH,
@@ -137,12 +139,15 @@ test('stdio: first run with a code, served calls, Ctrl+C; the next run connects 
     assert.ok(r.err.split('\n').includes(`  ${fp}`), 'the fingerprint stands alone with the code');
     assert.equal(entry.body.machine_name, os.hostname().replace(/[^\x20-\x7e]/g, '').slice(0, 64));
     assert.equal(entry.body.target_label, `${path.basename(process.execPath)} stdio-server.js`);
-    assert.deepEqual(Object.keys(entry.body).sort(), ['client_version', 'jwk', 'machine_name', 'name', 'target_kind', 'target_label']);
+    assert.deepEqual(Object.keys(entry.body).sort(), ['approver_login', 'client_version', 'confirms', 'jwk', 'machine_name', 'name', 'target_kind', 'target_label']);
+    assert.equal(entry.body.confirms, 1);
+    assert.equal(entry.body.approver_login, APPROVER);
     // the page address never holds the code
     assert.ok(!r.err.split('\n').some((l) => l.includes('http') && l.includes(entry.code.slice(0, 4))));
 
     await r.waitFor(/^Connected\./m);
     assert.match(r.err, /Approved by Sam Lee\./);
+    assert.doesNotMatch(r.err, /Type y/, '--approver named the account, so nothing is asked');
     assert.match(r.err, /Goes to +MCP Gateway > MCP servers, Acme/);
     const [c] = w.hub.live();
     const answer = await w.hub.call(c, toolCall('echo', { text: SECRET }), { caller: 'Sam Lee' });
@@ -293,15 +298,88 @@ test('removed while running: exit 3; the next start gets a new key and a new cod
     const [c] = w.hub.live();
     c.conn.sendText(JSON.stringify({ type: 'bye', reason: 'revoked' }));
     assert.equal(await r.exit, 3);
-    assert.match(r.err, /This server was removed in OLaunch, so the relay stopped\./);
+    assert.match(r.err, /This server was disconnected in OLaunch, so the relay stopped\./);
     assert.ok(savedConfig(relayHome, 'gone').revoked_at);
 
     const again = run(args, { relayHome });
-    await again.waitFor(/This server was removed in OLaunch on /);
+    await again.waitFor(/This server was disconnected in OLaunch on /);
     const second = await approveFromTerminal(w, again);
     assert.notEqual(second.entry.body.jwk.x, first.entry.body.jwk.x, 'a new key');
     await again.waitFor(/^Connected\./m);
     await again.stop();
+  } finally {
+    await w.close();
+  }
+});
+
+test('a hub dropping the relay without a revoke (switch off, then on): it comes back with no new code', async () => {
+  const w = await world();
+  const relayHome = home();
+  const args = ['--base', w.hq.base, '--insecure-dev', '--name', 'switch', '--', process.execPath, STDIO];
+  try {
+    const r = run(args, { relayHome });
+    const { relayUid } = await approveFromTerminal(w, r);
+    await r.waitFor(/^Connected\./m);
+    const codes = w.hq.requests.size;
+    const entry = w.hub.unlist(relayUid);
+    await w.hub.next('close', (c) => c.closedWith === 4004 && c.relayUid === null);
+    w.hub.relays.set(relayUid, entry);
+    await r.waitFor(/Reconnected\. Serving\./);
+    assert.equal(r.code, null, 'still running');
+    assert.equal(w.hq.requests.size, codes, 'no new code');
+    assert.equal(savedConfig(relayHome, 'switch').revoked_at, null);
+    await r.stop();
+  } finally {
+    await w.close();
+  }
+});
+
+test('revoked while off: the next start is closed 4003, says so, and asks for a new code', async () => {
+  const w = await world();
+  const relayHome = home();
+  const args = ['--base', w.hq.base, '--insecure-dev', '--name', 'offline', '--', process.execPath, STDIO];
+  try {
+    const r = run(args, { relayHome });
+    const first = await approveFromTerminal(w, r);
+    await r.waitFor(/^Connected\./m);
+    await r.stop();
+    w.hub.revoke(first.relayUid);
+
+    const again = run(args, { relayHome });
+    await again.waitFor(/This server was disconnected in OLaunch\.\n/);
+    assert.equal(w.hub.connections.at(-1).closedWith, 4003);
+    const second = await approveFromTerminal(w, again);
+    assert.notEqual(second.entry.body.jwk.x, first.entry.body.jwk.x, 'a new key');
+    await again.waitFor(/^Connected\./m);
+    await again.stop();
+  } finally {
+    await w.close();
+  }
+});
+
+test('revoked before its first connection: a new code, not a crash', async () => {
+  const w = await world();
+  const relayHome = home();
+  const args = ['--base', w.hq.base, '--insecure-dev', '--name', 'early', '--', process.execPath, STDIO];
+  try {
+    const r = run(args, { relayHome });
+    const [, code] = await r.waitFor(/^ {2}([0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/m);
+    const relayUid = `rl_${crypto.randomBytes(16).toString('base64url').slice(0, 22)}`;
+    const entry = w.hq.approveByCode(code, {
+      state: 'approved', relay_uid: relayUid, region: 'au', hub_url: w.hub.url, name: 'files', destination: 'gateway',
+      team: 'Acme',
+    });
+    w.hub.relays.set(relayUid, { jwk: entry.body.jwk });
+    w.hub.revoke(relayUid);
+    // the second code, after the removed message (the first is still above it)
+    const second = await approveFromTerminal(w, {
+      waitFor: () => r.waitFor(/This server was disconnected in OLaunch\.\n[\s\S]*?^ {2}([0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/m),
+    });
+    assert.notEqual(second.code, code);
+    assert.notEqual(second.entry.body.jwk.x, entry.body.jwk.x, 'a new key');
+    await r.waitFor(/^Connected\./m);
+    assert.equal(r.code, null);
+    await r.stop();
   } finally {
     await w.close();
   }

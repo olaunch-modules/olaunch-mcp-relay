@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { canonicalBytes } from '../src/canonical.js';
 import { keyFromSeed, publicJwk, thumbprint, fingerprint, sign, b64url, compactJws, sha256hex } from '../src/keys.js';
-import { helloSigningInput, helloFrame, pollPayload, pollJwsHeader } from '../src/protocol.js';
+import { helloSigningInput, helloFrame, pollPayload, pollJwsHeader, declineJwsHeader } from '../src/protocol.js';
 import { toolsHash } from '../src/local/session.js';
 
 const seed = (hex) => Buffer.from(hex, 'hex');
@@ -82,6 +82,20 @@ const out = {
     const key = keyFromSeed(seed(c.test_seed_hex));
     const kid = thumbprint(publicJwk(key));
     const header = pollJwsHeader(kid);
+    return { ...c, header, jws: compactJws(key, header, c.payload) };
+  }),
+  // the decline (G27 10.2a): the poll's payload under its own typ
+  decline_jws_cases: [
+    {
+      name: 'a decline',
+      test_seed_hex: SEED_A,
+      header: null,
+      payload: pollPayload({ requestId: 'rq_0123456789', pollSecret: 'ps_abcdefghijklmnopqrstuvwxyz012345', ts: 1766275203 }),
+    },
+  ].map((c) => {
+    const key = keyFromSeed(seed(c.test_seed_hex));
+    const kid = thumbprint(publicJwk(key));
+    const header = declineJwsHeader(kid);
     return { ...c, header, jws: compactJws(key, header, c.payload) };
   }),
   tools_hash_cases: [

@@ -180,6 +180,23 @@
    "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6IjFJRzJ0TUg3SjJ3Ykpabk9mOExKelFpdEtmN0xNdm9BRWxzdURNVk01NFkiLCJ0eXAiOiJvbGF1bmNoLW1jcC1yZWxheS1wb2xsIn0.eyJwb2xsX3NlY3JldCI6InBzX2FiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6MDEyMzQ1IiwicmVxdWVzdF9pZCI6InJxXzAxMjM0NTY3ODkiLCJ0cyI6MTc2NjI3NTIwM30.eid6NxcCYuICYeoLIs7dG4-xCyADYF5Vpd68-mMNrCcegg-Fw6kicsgkf1YntvQVtMQkM9cR7CGm_My5DhLNAQ"
   }
  ],
+ "decline_jws_cases": [
+  {
+   "name": "a decline",
+   "test_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "header": {
+    "alg": "EdDSA",
+    "kid": "1IG2tMH7J2wbJZnOf8LJzQitKf7LMvoAElsuDMVM54Y",
+    "typ": "olaunch-mcp-relay-decline"
+   },
+   "payload": {
+    "request_id": "rq_0123456789",
+    "poll_secret": "ps_abcdefghijklmnopqrstuvwxyz012345",
+    "ts": 1766275203
+   },
+   "jws": "eyJhbGciOiJFZERTQSIsImtpZCI6IjFJRzJ0TUg3SjJ3Ykpabk9mOExKelFpdEtmN0xNdm9BRWxzdURNVk01NFkiLCJ0eXAiOiJvbGF1bmNoLW1jcC1yZWxheS1kZWNsaW5lIn0.eyJwb2xsX3NlY3JldCI6InBzX2FiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6MDEyMzQ1IiwicmVxdWVzdF9pZCI6InJxXzAxMjM0NTY3ODkiLCJ0cyI6MTc2NjI3NTIwM30.60LqQv83NDqX-y3PyqTgYWPKmG932sf1FWz3aeyRavbV98T71cRwJ8qwHHJj5JEIEQxSrRIC_sfeF7UZ2-IvBA"
+  }
+ ],
  "tools_hash_cases": [
   {
    "name": "two tools (integers only, so Python reproduces it)",

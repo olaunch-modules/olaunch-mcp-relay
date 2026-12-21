@@ -65,7 +65,11 @@ Approve only if the page shows this exact fingerprint:
 Waiting for approval (expires in 10 minutes). Ctrl+C to cancel.
 ```
 
-Open that page while signed in to OLaunch, enter the code, and verify that the computer name and fingerprint match your terminal. Choose where it goes, name the server, and approve. Once approved, the relay serves while the terminal stays open.
+Open that page while signed in to OLaunch, enter the code, and verify that the computer name and fingerprint match your terminal. Choose where it goes, name the server, and approve.
+
+Before connecting, the terminal shows which OLaunch account approved the request and where the server goes, then asks you to type `y`. Type `y` only if that account is yours or someone you trust, because it can call your local server. Any other answer or `Ctrl+C` declines the connection: OLaunch disconnects the server and the relay exits. Once you type `y`, the relay serves while the terminal stays open.
+
+For a service or script with no terminal, pass `--approver <login>` with the OLaunch login or email allowed to approve it. OLaunch accepts approval only from that account, and the relay connects once approved. A non-interactive run needs `--approver` before it requests a code.
 
 Run the same command later to reconnect automatically without a new code.
 
@@ -77,7 +81,7 @@ Run the same command later to reconnect automatically without a new code.
   - macOS and Linux: `~/.olaunch/mcp-relay/<name>/`
   - Windows: `%APPDATA%\OLaunch\mcp-relay\<name>\`
 
-Running the command after a relay has been removed in OLaunch automatically generates a new key and prints a new approval code.
+Running the command after a relay is disconnected or removed in OLaunch automatically generates a new key and prints a new approval code.
 
 ## What it sends and doesn't send
 
@@ -103,6 +107,7 @@ See [SECURITY.md](SECURITY.md) for the full trust model.
 | `-- <command> [args...]` | Local stdio MCP server command to start. |
 | `--url http://127.0.0.1:PORT/mcp` | Loopback HTTP address of a running MCP server. |
 | `--name <name>` | Relay name on this computer (default from command or port). |
+| `--approver <login>` | OLaunch login or email allowed to approve this server. Required without a terminal; OLaunch accepts only that account. |
 | `--reenrol` | Set up again with a new key and code (needed to change the target). |
 | `--quiet` | Hide per-call lines. |
 | `--verbose` | Show every MCP method and the local server's stderr output. |
@@ -111,7 +116,7 @@ See [SECURITY.md](SECURITY.md) for the full trust model.
 | `--insecure-dev` | Allow `http://` and `ws://` for a loopback or private dev host. |
 | `--version`, `--help` | Print version or usage. |
 
-Exit codes: `0` stopped with `Ctrl+C`, `1` failed to connect, `2` local server failed to start, `3` removed in OLaunch while running.
+Exit codes: `0` stopped with `Ctrl+C`, `1` failed to connect, `2` local server failed to start, `3` disconnected or removed in OLaunch while running.
 
 ## Local storage
 

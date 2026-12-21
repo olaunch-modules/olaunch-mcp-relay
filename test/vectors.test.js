@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { canonicalBytes, canonicalJson, compareCodePoints, CanonicalError } from '../src/canonical.js';
 import { keyFromSeed, publicJwk, thumbprint, fingerprint, sign, b64url, compactJws, verifyCompactJws, sha256hex, unb64url } from '../src/keys.js';
-import { helloSigningInput, helloFrame, pollJwsHeader, checkRelayFrame } from '../src/protocol.js';
+import { helloSigningInput, helloFrame, pollJwsHeader, declineJwsHeader, checkRelayFrame } from '../src/protocol.js';
 import { toolsHash } from '../src/local/session.js';
 
 const vectors = JSON.parse(fs.readFileSync(new URL('./vectors/relay_vectors.json', import.meta.url), 'utf8'));
@@ -94,6 +94,20 @@ test('poll JWS vector, and it verifies', () => {
     assert.equal(verifyCompactJws(jws, other), null);
     const tampered = jws.replace(/\.[^.]+\./, `.${b64url(Buffer.from('{"request_id":"x"}'))}.`);
     assert.equal(verifyCompactJws(tampered, jwk), null);
+  }
+});
+
+test('decline JWS vector: its own typ, so it is never a poll', () => {
+  for (const c of vectors.decline_jws_cases) {
+    const key = keyFromSeed(seed(c.test_seed_hex));
+    const jwk = publicJwk(key);
+    assert.deepEqual(declineJwsHeader(thumbprint(jwk)), c.header);
+    assert.equal(c.header.typ, 'olaunch-mcp-relay-decline');
+    const jws = compactJws(key, c.header, c.payload);
+    assert.equal(jws, c.jws);
+    assert.deepEqual(verifyCompactJws(jws, jwk)?.payload, c.payload);
+    const poll = vectors.poll_jws_cases.find((p) => p.test_seed_hex === c.test_seed_hex);
+    assert.notEqual(jws, poll.jws, 'the same payload signs differently as a poll');
   }
 });
 

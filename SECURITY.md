@@ -16,6 +16,8 @@ The relay connects three parties: the person running it, their local MCP server 
 
 **Human approval with a fingerprint check.** The terminal prints an 8-character code and a 12-character fingerprint (the first 48 bits of the SHA-256 of the public key). The user enters the code on OLaunch's approval page and confirms the fingerprint matches their terminal. The printed approval URL never contains the code.
 
+**Terminal confirmation of the approving account.** Someone who sees the code could approve it under their own OLaunch account and call your local server. Before saving a key or connecting, the relay displays the approving account's login and asks you to type `y`. Any other answer, `Ctrl+C` or end of input sends a signed decline so OLaunch disconnects the relay and notifies the approver. When there is no terminal, `--approver <login>` names the allowed account up front. OLaunch rejects approval from any other account, and the relay declines if OLaunch returns a different one.
+
 **Every connection proves key ownership.** The hub sends a fresh nonce with its name and region. The relay refuses a challenge for a different region, a different hub or a repeated nonce. It then signs the canonical JSON of the challenge and its own fields with Ed25519. Enrolment polls are signed the same way as a compact JWS.
 
 **Local server isolation:**

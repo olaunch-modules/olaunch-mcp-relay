@@ -51,8 +51,18 @@ export class Ui {
   approved(a) {
     this.emit('approved', {
       relay_uid: a.relayUid, region: a.region, name: a.name ?? null, destination: a.destination ?? null, team: a.team ?? null,
-      roles: a.roles ?? [], approved_by: a.approvedBy ?? null, account_url: a.accountUrl ?? null, tools: a.tools ?? null,
+      roles: a.roles ?? [], approved_by: a.approvedBy ?? null, approver_login: a.approverLogin ?? null, account_url: a.accountUrl ?? null, tools: a.tools ?? null,
     }, M.approved(a));
+  }
+  // The question before anything is saved. In text mode the answer is typed on the same line.
+  confirm(a) {
+    this.emit('confirm', { approver_login: a.approverLogin, destination: a.destination ?? null, team: a.team ?? null }, M.confirm(a));
+    if (!this.json) this.err.write(M.confirmAsk);
+  }
+  unshowableApprover() { this.emit('unshowable_approver', {}, M.unshowableApprover); }
+  wrongApprover(approverLogin) { this.emit('wrong_approver', { approver_login: approverLogin }, M.wrongApprover(approverLogin)); }
+  declined(told, { destination, team } = {}) {
+    this.emit('declined', { told }, told ? M.declined : M.declineNotTold(destination, team));
   }
   connected(first) { this.emit('connected', { first }, M.connected(first)); }
   lost(served) { this.emit('lost', { served }, served ? M.lost(this.time()) : M.cantReachHub(this.time())); }

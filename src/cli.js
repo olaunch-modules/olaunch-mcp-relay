@@ -9,13 +9,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { once } from 'node:events';
+import readline from 'node:readline';
 import { Ui } from './ui.js';
-import { M, lines } from './messages.js';
+import { M, lines, showable } from './messages.js';
 import { makeTarget, defaultName, sameTarget, targetLabel, dialAddress, stripControls, NAME_RE, TargetError } from './target.js';
 import { Store, StoreError, relayPaths } from './store.js';
 import { generateKey, toPem, fromPem, publicJwk, thumbprint, fingerprint } from './keys.js';
 import { DEFAULT_BASE, checkBase, hubConnectUrl, checkAccountUrl, HqError } from './hq.js';
-import { enrol, EnrolEnd } from './enrol.js';
+import { enrol, decline, EnrolEnd } from './enrol.js';
+import { APPROVER_RE, ENROL_EXPIRES_MAX_S, sameLogin } from './protocol.js';
 import { LocalSession, RESTARTS } from './local/session.js';
 import { StdioTransport } from './local/stdio.js';
 import { HttpTransport } from './local/http.js';
@@ -28,7 +30,7 @@ export const EXIT = Object.freeze({ STOPPED: 0, NOT_CONNECTED: 1, CANT_START: 2,
 class UsageError extends Error {}
 
 export function parseArgs(argv) {
-  const opts = { command: null, url: null, name: null, base: null, reenrol: false, insecureDev: false, verbose: false, quiet: false, json: false, help: false, version: false };
+  const opts = { command: null, url: null, name: null, approver: null, base: null, reenrol: false, insecureDev: false, verbose: false, quiet: false, json: false, help: false, version: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--') {
@@ -47,6 +49,7 @@ export function parseArgs(argv) {
     switch (flag) {
       case '--url': opts.url = take(); break;
       case '--name': opts.name = take(); break;
+      case '--approver': opts.approver = take(); break;
       case '--base': opts.base = take(); break;
       case '--reenrol': case '--reenroll': opts.reenrol = true; break;
       case '--insecure-dev': opts.insecureDev = true; break;
@@ -60,6 +63,7 @@ export function parseArgs(argv) {
     }
   }
   if (opts.command && opts.command.length === 0) opts.command = null;
+  if (opts.approver !== null && !APPROVER_RE.test(opts.approver)) throw new UsageError(M.err.badApprover);
   return opts;
 }
 
@@ -88,7 +92,12 @@ function makeSession(target, { platform, env, verbose, t }) {
   });
 }
 
-export async function main(argv, { env = process.env, stdout = process.stdout, stderr = process.stderr, platform = process.platform, signals = process } = {}) {
+// How long the question after approval waits for an answer before it counts as no
+const CONFIRM_TIMEOUT_MS = ENROL_EXPIRES_MAX_S * 1000;
+
+export async function main(argv, {
+  env = process.env, stdin = process.stdin, stdout = process.stdout, stderr = process.stderr, platform = process.platform, signals = process,
+} = {}) {
   let opts;
   try {
     opts = parseArgs(argv);
@@ -169,7 +178,11 @@ export async function main(argv, { env = process.env, stdout = process.stdout, s
         store.remove(store.paths.pendingKey);
         continue;
       }
-      return await firstRun();
+      // approved, then revoked or removed before it ever connected: a new code, as for a later run
+      const code = await firstRun();
+      if (code !== 'removed_while_off') return code;
+      removed = { date: null };
+      store.remove(store.paths.pendingKey);
     }
 
     async function laterRun() {
@@ -210,9 +223,36 @@ export async function main(argv, { env = process.env, stdout = process.stdout, s
       return serve({ config, privateKey, kid, session, localRun, firstTime: false });
     }
 
+    // The answer to the question after approval: true only for y or yes. Ctrl+C, the end of
+    // input or no answer in time is a no.
+    function askToConnect() {
+      return new Promise((resolve) => {
+        const rl = readline.createInterface({ input: stdin, terminal: false });
+        let done = false;
+        const finish = (yes) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          rl.close();
+          resolve(yes);
+        };
+        const timer = setTimeout(() => finish(false), CONFIRM_TIMEOUT_MS);
+        rl.once('line', (line) => finish(/^\s*y(es)?\s*$/i.test(line)));
+        rl.once('close', () => finish(false));
+        stopper.stop = () => finish(false);
+        if (stopper.stopped) finish(false);
+      });
+    }
+
     async function firstRun() {
       if (!target) {
         ui.error(M.err.noConfig(name), 'no_config');
+        return EXIT.NOT_CONNECTED;
+      }
+      // Someone who saw the code could approve it as their own account; only the person here can
+      // tell, so the command either asks them or names the account up front (G27 10.2).
+      if (!opts.approver && stdin?.isTTY !== true) {
+        ui.error(M.err.approverNeeded, 'approver_needed');
         return EXIT.NOT_CONNECTED;
       }
       const base = checkBase(baseGiven ?? DEFAULT_BASE, { insecureDev: opts.insecureDev });
@@ -260,7 +300,7 @@ export async function main(argv, { env = process.env, stdout = process.stdout, s
         approved = await Promise.race([
           enrol({
             base, insecureDev: opts.insecureDev, privateKey, jwk, kid, shownFingerprint: fp, name, target, targetLabel: label,
-            clientVersion: VERSION, machineName: computer, ui, pollIntervalMs: t.pollIntervalMs,
+            clientVersion: VERSION, machineName: computer, ui, approverLogin: opts.approver, pollIntervalMs: t.pollIntervalMs,
           }),
           aborted,
         ]);
@@ -279,6 +319,27 @@ export async function main(argv, { env = process.env, stdout = process.stdout, s
       if (approved === 'stopped') {
         await session.stop();
         return EXIT.STOPPED;
+      }
+      let confirmed;
+      if (opts.approver) {
+        confirmed = sameLogin(approved.approverLogin, opts.approver);
+        if (!confirmed) ui.wrongApprover(approved.approverLogin);
+      } else if (!showable(approved.approverLogin)) {
+        // a login no one could tell apart from another is never asked about
+        ui.unshowableApprover();
+        confirmed = false;
+      } else {
+        ui.confirm(approved);
+        confirmed = await askToConnect();
+      }
+      if (!confirmed) {
+        await session.stop();
+        const told = await decline({
+          base, privateKey, kid, requestId: approved.requestId, pollSecret: approved.pollSecret, clientVersion: VERSION,
+        });
+        store.remove(store.paths.pendingKey);
+        ui.declined(told, approved);
+        return EXIT.NOT_CONNECTED;
       }
       store.writePrivate(store.paths.key, toPem(privateKey));
       store.remove(store.paths.pendingKey);

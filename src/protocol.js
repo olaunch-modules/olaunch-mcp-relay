@@ -11,10 +11,15 @@ export const CONNECT_PATH = '/v1/relay/connect';
 
 export const ENROL_REQUESTS_PATH = '/mcp-relay/v1/requests';
 export const enrolPollPath = (requestId) => `${ENROL_REQUESTS_PATH}/${encodeURIComponent(requestId)}/poll`;
+export const enrolDeclinePath = (requestId) => `${ENROL_REQUESTS_PATH}/${encodeURIComponent(requestId)}/decline`;
 export const APPROVE_PAGE_PATH = '/my/mcp-relay';
 export const POLL_INTERVAL_MS = 3000;
 export const POLL_JWS_TYP = 'olaunch-mcp-relay-poll';
+export const DECLINE_JWS_TYP = 'olaunch-mcp-relay-decline';
 export const ENROL_EXPIRES_MAX_S = 600;
+// enrol_request's confirms (G27 10.1): this command confirms the approving account before it
+// connects. HQ refuses an enrolment without it (426 update_required).
+export const CONFIRMS = 1;
 
 export const MAX_FRAME_BYTES = 1024 * 1024;
 export const MAX_IN_FLIGHT = 8;
@@ -249,7 +254,8 @@ export function checkRelayFrame(f) {
 
 // ---- Enrolment (section 5) ----
 
-export function enrolRequestBody({ jwk, name, machineName, targetKind, targetLabel, clientVersion }) {
+// approver_login only when --approver names the account (G27 10.1): HQ then refuses any other.
+export function enrolRequestBody({ jwk, name, machineName, targetKind, targetLabel, clientVersion, approverLogin = null }) {
   return {
     jwk,
     name,
@@ -257,8 +263,16 @@ export function enrolRequestBody({ jwk, name, machineName, targetKind, targetLab
     target_kind: targetKind,
     target_label: targetLabel,
     client_version: clientVersion,
+    confirms: CONFIRMS,
+    ...(approverLogin ? { approver_login: approverLogin } : {}),
   };
 }
+
+// --approver: a login or an email as HQ's label pattern allows it (no controls, no space at
+// either end), at most 128 characters.
+export const APPROVER_RE = /^[^\u0000-\u001f\u007f\s](?:[^\u0000-\u001f\u007f]{0,126}[^\u0000-\u001f\u007f\s])?$/u;
+// The same account, as HQ compares it: case-insensitive.
+export const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 
 // HQ's answer to the enrolment request; throws ProtocolError when it is off-contract.
 export function parseEnrolAnswer(answer) {
@@ -279,6 +293,9 @@ export const formatCode = (code) => `${code.slice(0, 4)}-${code.slice(4)}`;
 export const pollPayload = ({ requestId, pollSecret, ts }) => ({ request_id: requestId, poll_secret: pollSecret, ts });
 export const pollJwsHeader = (kid) => ({ alg: 'EdDSA', kid, typ: POLL_JWS_TYP });
 export const pollRequestBody = (jws) => ({ jws });
+// The decline (G27 10.2a): the poll's payload, signed with its own typ, so neither proof works
+// as the other.
+export const declineJwsHeader = (kid) => ({ alg: 'EdDSA', kid, typ: DECLINE_JWS_TYP });
 
 // Why a request ended. A reason the relay doesn't know is shown as a plain "not connected".
 export const END_REASONS = Object.freeze(['denied', 'expired', 'team_full', 'claimed']);
@@ -288,11 +305,13 @@ const optString = (v, max) => (typeof v === 'string' && v.length <= max ? v : nu
 const optInt = (v) => (isInt(v, 1, 1000000) ? v : null);
 
 // A poll answer, one of:
-//   {state: 'approved', relayUid, region, hubUrl, accountUrl, name, destination, team, roles, approvedBy}
+//   {state: 'approved', relayUid, region, hubUrl, accountUrl, name, destination, team, roles, approvedBy,
+//    approverLogin}
 //   {state: 'pending', reason: null | 'team_full', team, limit}
 //   {state: 'ended', reason: 'denied' | 'expired' | 'team_full' | 'claimed' | 'other', team, limit}
 // HQ's words (name, team, roles, approved_by) are for display only, and nothing in them changes
-// what the relay runs (rider (h)).
+// what the relay runs (rider (h)). approver_login is the account that approved, which the person
+// at the computer confirms (or --approver named) before anything is saved or connected.
 export function parsePollAnswer(answer) {
   if (!isObject(answer)) throw new ProtocolError('not an object');
   if (Object.hasOwn(answer, 'relay_uid')) {
@@ -303,6 +322,10 @@ export function parsePollAnswer(answer) {
     if (accountUrl !== undefined && accountUrl !== null && (typeof accountUrl !== 'string' || accountUrl.length > 2048)) {
       throw new ProtocolError('bad account_url');
     }
+    const approverLogin = answer.approver_login;
+    if (typeof approverLogin !== 'string' || approverLogin.length < 1 || approverLogin.length > 128) {
+      throw new ProtocolError('bad approver_login');
+    }
     const roles = Array.isArray(answer.roles) ? answer.roles.filter((r) => typeof r === 'string' && r.length <= 128).slice(0, 50) : [];
     return {
       state: 'approved', relayUid, region, hubUrl, accountUrl: accountUrl ?? null,
@@ -311,6 +334,7 @@ export function parsePollAnswer(answer) {
       team: optString(answer.team, 128),
       roles,
       approvedBy: optString(answer.approved_by, 128),
+      approverLogin,
     };
   }
   const { state } = answer;

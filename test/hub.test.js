@@ -365,6 +365,46 @@ test('unknown relay (4004) and replaced (4008) are retried, with a message', asy
   }
 });
 
+test('only a bye or 4003 is a revoke: a relay closed 4004 with no bye (in neither list) comes back', async () => {
+  const s = await setup();
+  try {
+    await s.hub.next('ready');
+    const entry = s.hub.unlist(UID);
+    await s.hub.next('close', (cc) => cc.closedWith === 4004);
+    s.hub.relays.set(UID, entry);
+    await s.hub.next('ready');
+    s.hub.live()[0].conn.close(4000);
+    await s.hub.next('ready');
+    assert.equal(s.relay.stopped, false);
+    assert.ok(!s.lines.some((l) => l.event === 'removed'));
+  } finally {
+    await teardown(s);
+  }
+});
+
+test('revoked while offline: the hello is closed 4003 and the relay stops, never having served', async () => {
+  const hub = await startFakeHub();
+  const key = generateKey();
+  const jwk = publicJwk(key);
+  hub.revoked.set(UID, thumbprint(jwk));
+  const { ui } = capture();
+  const relay = new HubConnection({
+    config: { relay_uid: UID, region: 'au', hub_url: hub.url, hub: null, target: { kind: 'stdio' } },
+    privateKey: key, kid: thumbprint(jwk), session: new FakeSession(), ui, clientVersion: '0.1.0',
+    backoffStartMs: 20, backoffMaxMs: 100,
+  });
+  try {
+    await assert.rejects(relay.run(), Revoked);
+    assert.equal(relay.everServed, false);
+    const [c] = hub.connections;
+    if (c.closedWith === null) await once(c, 'close');
+    assert.equal(c.closedWith, 4003);
+  } finally {
+    relay.stop();
+    await hub.close();
+  }
+});
+
 test('heartbeat: pings are answered; no ping for too long closes 4011 and reconnects', async () => {
   const s = await setup({ options: { noPingMs: 300 } });
   try {

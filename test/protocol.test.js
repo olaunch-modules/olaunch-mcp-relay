@@ -109,10 +109,17 @@ test('poll answers', () => {
   const ok = parsePollAnswer({
     state: 'approved', relay_uid: 'rl_AAAAAAAAAAAAAAAAAAAAAA', region: 'au', hub_url: 'wss://h/v1/relay/connect',
     name: 'files\u001b[31m', destination: 'gateway', team: 'Acme \u202e', roles: ['support'], approved_by: 'Sam',
+    approver_login: 'sam@acme.com',
   });
   assert.equal(ok.destination, 'gateway');
+  assert.equal(ok.approverLogin, 'sam@acme.com');
   assert.deepEqual(ok.roles, ['support']);
-  assert.equal(parsePollAnswer({ relay_uid: 'rl_AAAAAAAAAAAAAAAAAAAAAA', region: 'au', hub_url: 'wss://h/v1/relay/connect' }).state, 'approved');
+  const bare = { relay_uid: 'rl_AAAAAAAAAAAAAAAAAAAAAA', region: 'au', hub_url: 'wss://h/v1/relay/connect' };
+  assert.equal(parsePollAnswer({ ...bare, approver_login: 's' }).state, 'approved');
+  // nothing is saved or connected without the account the person confirms (G27 10.2)
+  for (const approverLogin of [undefined, null, '', 'x'.repeat(129), 7]) {
+    assert.throws(() => parsePollAnswer({ ...bare, approver_login: approverLogin }), ProtocolError);
+  }
   assert.throws(() => parsePollAnswer({ relay_uid: 'nope', region: 'au', hub_url: 'wss://h' }), ProtocolError);
   assert.throws(() => parsePollAnswer({ state: 'weird' }), ProtocolError);
 });

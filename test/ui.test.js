@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Ui } from '../src/ui.js';
-import { M, ascii, wrap } from '../src/messages.js';
+import { M, ascii, wrap, exact } from '../src/messages.js';
 
 const LONG = `${'W'.repeat(90)}\u001b[31m‮\u0000 end`;
 const NASTY = 'Acme\u001b]0;pwned\u0007 ‮evil\r\nnext';
@@ -36,6 +36,17 @@ function everyState(ui) {
   ui.teamFullWaiting(LONG, 999);
   ui.teamFullWaiting(null, null);
   ui.approved({ relayUid: 'rl_x', region: 'au', approvedBy: LONG, name: LONG, destination: 'gateway', team: LONG, roles: [LONG, LONG], tools: 12 });
+  // the question ends its line with the answer typed; each ending after it starts a new line
+  ui.confirm({ approverLogin: LONG, destination: 'gateway', team: LONG });
+  ui.declined(true);
+  ui.confirm({ approverLogin: `${'\u6f22'.repeat(100)}@${'x'.repeat(27)}`, destination: 'gateway', team: `${LONG} ${LONG}` });
+  ui.declined(true);
+  ui.unshowableApprover();
+  ui.declined(true);
+  ui.confirm({ approverLogin: 'sam@acme.com', destination: 'account', team: null });
+  ui.declined(false, { destination: 'gateway', team: LONG });
+  ui.wrongApprover(LONG);
+  ui.declined(false, {});
   ui.connected(true);
   ui.connected(false);
   for (const outcome of ['ok', 'rpc_error', 'tool_error', 'deadline', 'local_down', 'too_large', 'busy', 'bad_answer', 'cancelled']) {
@@ -111,6 +122,76 @@ test('the code, the page and the fingerprint each stand alone on a line, and the
   assert.ok(lines.includes('  1A2B 3C4D 5E6F'));
   assert.ok(lines.includes('  https://www.olaunch.com/my/mcp-relay'));
   assert.equal(lines.filter((l) => l.includes('ABCD')).length, 1);
+});
+
+test('the question after approval names the approving account and where the server goes', () => {
+  const { ui, text } = textUi();
+  ui.confirm({ approverLogin: NASTY, destination: 'gateway', team: 'Acme' });
+  const out = text();
+  assert.doesNotMatch(out, /[\u0000-\u0009\u000b-\u001f\u007f-\uffff]/u);
+  // nothing dropped: every character outside printable ASCII is shown escaped
+  assert.match(out, /Account\s+Acme\\u\{1B\}\]0;pwned\\u\{7\}\\u\{20\}\\u\{202E\}evil\\u\{D\}\\u\{A\}next/);
+  assert.match(out, /Goes to +MCP Gateway > MCP servers, Acme/);
+  assert.ok(out.endsWith(M.confirmAsk), 'the answer is typed on the question line');
+
+  const json = textUi({ mode: 'json' });
+  json.ui.confirm({ approverLogin: 'sam@acme.com', destination: 'account', team: null });
+  assert.deepEqual(JSON.parse(json.stdout()).approver_login, 'sam@acme.com');
+  assert.equal(json.text(), '', 'JSON mode asks nothing on stderr');
+});
+
+// What the question shows of the account, read back: its lines joined, the escapes undone.
+function confirmedLogin(out) {
+  const lines = out.split('\n');
+  const start = lines.findIndex((l) => /^ {2}Account( |$)/.test(l));
+  const parts = [lines[start].replace(/^ {2}Account {0,2}/, '')];
+  for (const line of lines.slice(start + 1)) {
+    if (!/^ {11}\S/.test(line)) break;
+    parts.push(line.slice(11));
+  }
+  // every line but the last ends in a bare backslash (a split inside a word), or is the empty first line;
+  // the login's spaces are escaped, so it has no other break
+  const shown = parts.map((p, i) => (i < parts.length - 1 && p !== '' ? p.replace(/\\$/, '') : p)).join('');
+  assert.doesNotMatch(shown, /\n/);
+  return shown.replace(/\\u\{([0-9A-F]+)\}/g, (_m, hex) => String.fromCodePoint(parseInt(hex, 16)));
+}
+
+test('the question shows the whole account, losslessly, in lines of 72 ASCII columns', () => {
+  const cases = [
+    { login: '\u7530\u4e2d@\u4f8b\u3048.jp', team: null },
+    { login: `${'a'.repeat(60)}@${'b'.repeat(63)}.com`, team: null },
+    { login: 'sam\u200b@acme.com', team: null },
+    { login: 'sam @acme.com\\u{20}', team: null },
+    { login: `${'\u00e9'.repeat(127)}`, team: `${'Holdings '.repeat(12)}${'X'.repeat(100)} \u5927\u962a` },
+  ];
+  assert.equal(cases[1].login.length, 128);
+  for (const { login, team } of cases) {
+    const { ui, text } = textUi();
+    ui.confirm({ approverLogin: login, destination: team ? 'gateway' : 'account', team });
+    const out = text();
+    for (const line of out.split('\n')) {
+      assert.match(line, /^[\x20-\x7e]*$/);
+      assert.ok(line.length <= 72, `${line.length}: ${line}`);
+    }
+    assert.equal(confirmedLogin(out), login, 'the login reads back exactly');
+    assert.ok(!out.includes('...'), 'nothing is cut');
+    if (team) {
+      const lines = out.split('\n');
+      const from = lines.findIndex((l) => l.startsWith('  Goes to'));
+      const block = [lines[from]];
+      for (const l of lines.slice(from + 1)) {
+        if (!/^ {11}\S/.test(l)) break;
+        block.push(l);
+      }
+      const goes = block.join('\n')
+        .replace(/\\\n {11}/g, '').replace(/\n {11}/g, ' ');
+      assert.equal(goes, `  Goes to  MCP Gateway > MCP servers, ${exact(team)}`);
+    }
+  }
+  // a look-alike: one hidden character makes another account, and it shows
+  const twin = textUi();
+  twin.ui.confirm({ approverLogin: 'sam\u200b@acme.com', destination: 'account' });
+  assert.match(twin.text(), /^ {2}Account {2}sam\\u\{200B\}@acme\.com$/m);
 });
 
 test('an unknown ending is a plain "not connected"', () => {

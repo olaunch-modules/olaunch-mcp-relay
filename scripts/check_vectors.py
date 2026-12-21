@@ -75,12 +75,14 @@ def main(path, g24_path=None):
         same(case['name'] + ' sig', b64url(private.sign(data)), case['sig'])
         same(case['name'] + ' hello sig', case['hello']['sig'], case['sig'])
         Ed25519PublicKey.from_public_bytes(unb64url(jwk['x'])).verify(unb64url(case['sig']), data)
-    for case in vectors['poll_jws_cases']:
+    for case in vectors['poll_jws_cases'] + vectors['decline_jws_cases']:
         private, jwk = key(case['test_seed_hex'])
         same(case['name'] + ' header kid', case['header']['kid'], thumbprint(jwk))
         signing_input = b64url(canonical_json(case['header'])) + '.' + b64url(canonical_json(case['payload']))
         jws = signing_input + '.' + b64url(private.sign(signing_input.encode('ascii')))
         same(case['name'] + ' jws', jws, case['jws'])
+    for case in vectors['decline_jws_cases']:
+        same(case['name'] + ' typ', case['header']['typ'], 'olaunch-mcp-relay-decline')
     for case in vectors['tools_hash_cases']:
         same(case['name'], hashlib.sha256(canonical_json(case['tools'])).hexdigest(), case['tools_hash'])
     if g24_path:

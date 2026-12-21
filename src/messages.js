@@ -16,6 +16,59 @@ export function ascii(text, max = 72) {
 
 export const WIDTH = 72;
 
+// Lossless ASCII, for the account a person confirms: printable ASCII as it is, every other
+// character as \u{HEX}, a backslash too, so nothing is dropped and no two values print the same.
+// A space at either end is escaped as well, or with `spaces` every space (a login), so a line break
+// inside the value is never mistaken for one.
+export function exact(text, { spaces = false } = {}) {
+  const chars = Array.from(String(text ?? ''));
+  return chars.map((ch, i) => {
+    const c = ch.codePointAt(0);
+    const edge = ch === ' ' && (spaces || i === 0 || i === chars.length - 1);
+    return c >= 0x20 && c < 0x7f && ch !== '\\' && !edge ? ch : `\\u{${c.toString(16).toUpperCase()}}`;
+  }).join('');
+}
+
+// Whether a login can be shown so a person can tell it apart: something to show, and no control
+// character (C0, DEL or C1), which no real login has.
+export const showable = (text) => typeof text === 'string' && text.length > 0 && !/[\u0000-\u001f\u007f-\u009f]/.test(text);
+
+const UNIT = /\\u\{[0-9A-F]+\}|[\s\S]/g;
+
+// `head`, then `value` and `tail`, in lines of at most `width`: broken at spaces, continuation lines
+// at `indent`, and a word too long for a line split between characters, never inside an escape,
+// its line ending in a bare backslash (exact() never leaves one) for "goes on with no space".
+// Nothing of the value is cut.
+export function lay(head, value, tail = '', indent = '  ', width = WIDTH) {
+  const out = [];
+  let line = head;
+  for (const word of `${value}${tail}`.split(' ')) {
+    const sep = line === head || line === indent ? '' : ' ';
+    if (line.length + sep.length + word.length <= width) {
+      line += sep + word;
+      continue;
+    }
+    if (line !== indent) {
+      out.push(line.trimEnd());
+      line = indent;
+    }
+    let rest = word;
+    while (line.length + rest.length > width) {
+      const units = rest.match(UNIT);
+      let take = '';
+      let n = 0;
+      while (n < units.length && line.length + take.length + units[n].length < width) take += units[n++];
+      if (n === 0) take = units[n++];
+      out.push(`${line}${take}\\`);
+      line = indent;
+      rest = units.slice(n).join('');
+    }
+    line += rest;
+  }
+  out.push(line);
+  return out;
+}
+
 // A line over WIDTH columns, wrapped at spaces. Continuation lines keep the line's indent, or sit
 // under the text after an HH:MM. A line that is only one thing to copy (an address, a command
 // word) is never cut.
@@ -49,6 +102,9 @@ const goesTo = (destination, team) => {
   if (destination === 'gateway') return `MCP Gateway > MCP servers${team ? `, ${ascii(team, 30)}` : ''}`;
   return null;
 };
+// The same, with the team's name in full and lossless (exact), for what a person confirms
+const goesToExact = (destination, team) => (destination === 'gateway' && team
+  ? `MCP Gateway > MCP servers, ${exact(team)}` : goesTo(destination, null));
 
 const seconds = (ms) => {
   const s = Math.max(1, Math.round(ms / 1000));
@@ -62,15 +118,17 @@ export const M = {
     `  ${bin} [options] --url http://127.0.0.1:PORT/mcp`,
     '',
     'Options:',
-    '  --name <name>    Name for this relay on this computer',
-    '  --base <url>     OLaunch URL (or OLAUNCH_MCP_RELAY_BASE)',
-    '  --reenrol        Set up again with a new key and code',
-    '  --insecure-dev   Allow http:// and ws:// to a local or dev host',
-    '  --quiet          Hide per-call lines',
-    '  --verbose        Show every call and the MCP server stderr',
-    '  --json           Write events as JSON lines to stdout',
-    '  --version        Print the version',
-    '  --help           Print this help',
+    '  --name <name>       Name for this relay on this computer',
+    '  --approver <login>  OLaunch login or email allowed to approve',
+    '                      (required for a service or script)',
+    '  --base <url>        OLaunch URL (or OLAUNCH_MCP_RELAY_BASE)',
+    '  --reenrol           Set up again with a new key and code',
+    '  --insecure-dev      Allow http:// and ws:// to a local or dev host',
+    '  --quiet             Hide per-call lines',
+    '  --verbose           Show every call and the MCP server stderr',
+    '  --json              Write events as JSON lines to stdout',
+    '  --version           Print the version',
+    '  --help              Print this help',
   ],
 
   // 4.1 to 4.3: the start, every run (rider (k): the version and the fingerprint)
@@ -85,7 +143,7 @@ export const M = {
     ]), '',
   ],
   removedBefore: (date) => [
-    date ? `This server was removed in OLaunch on ${date}.` : 'This server was removed in OLaunch.',
+    date ? `This server was disconnected in OLaunch on ${date}.` : 'This server was disconnected in OLaunch.',
     'Starting fresh setup with a new code.',
     '',
   ],
@@ -127,6 +185,38 @@ export const M = {
       ['Tools', tools ?? null],
     ]),
     '',
+  ],
+  // 4.2, before anything is saved: the person at the computer confirms who approved it
+  confirm: ({ approverLogin, destination, team }) => [
+    '',
+    'Approved in OLaunch:',
+    '',
+    ...lay('  Account  ', exact(approverLogin, { spaces: true }), '', ' '.repeat(11)),
+    ...(goesToExact(destination, team) ? lay('  Goes to  ', goesToExact(destination, team), '', ' '.repeat(11)) : []),
+    '',
+    "This account can call your local server. Connect only if it's yours",
+    'or someone you trust. Any other answer disconnects it in OLaunch.',
+    '',
+  ],
+  confirmAsk: 'Type y and press Enter to connect: ',
+  wrongApprover: (approverLogin) => [
+    '',
+    ...lay('Approved in OLaunch by ', exact(approverLogin, { spaces: true }), ", which doesn't match --approver."), // voice-ok: one sentence split into lay()'s parts
+  ],
+  unshowableApprover: [
+    '',
+    'OLaunch returned an approving account name with unreadable characters,',
+    'so the relay refused it and nothing connected. Check who approved.',
+  ],
+  declined: [
+    '',
+    'Not connected. OLaunch disconnected this server.', // voice-ok: terminal ending status
+    'Run the command again for a new code.',
+  ],
+  declineNotTold: (destination, team) => [
+    '',
+    "Not connected. Couldn't reach OLaunch to cancel the approval.", // voice-ok: terminal ending status
+    ...lay('Disconnect the server in OLaunch under ', goesToExact(destination, team) ?? 'My Account > AI tools', '.'),
   ],
   connected: (first) => [
     'Connected. Serving while this window stays open. Ctrl+C to stop.',
@@ -184,7 +274,7 @@ export const M = {
 
   // 4.5
   removedRunning: (time) => [
-    `${time}  This server was removed in OLaunch, so the relay stopped.`,
+    `${time}  This server was disconnected in OLaunch, so the relay stopped.`,
     '',
     'Run the same command again to reconnect with a new code.',
   ],
@@ -257,6 +347,13 @@ export const M = {
 
   err: {
     badArgs: (detail) => [detail, 'Run with --help for usage.'],
+    approverNeeded: [
+      'Not connected. When running without a terminal, pass the OLaunch', // voice-ok: terminal ending status
+      'login or email allowed to approve this server:',
+      '',
+      '  --approver <login>',
+    ],
+    badApprover: 'Pass an OLaunch login or email with --approver (up to 128 characters).',
     noTarget: 'Specify an MCP server: a command after --, or --url http://127.0.0.1:PORT/mcp.',
     bothTargets: 'Use either --url or a command after --.',
     badName: 'Name must be 1 to 40 letters, digits, - or _, starting with a letter or digit.',
@@ -279,6 +376,7 @@ export const M = {
     hqRefused: (status) => `OLaunch refused the request (HTTP ${status}), so setup stopped.`,
     hqBusy: 'OLaunch is busy. Try again in a minute.',
     hqUnreadable: 'OLaunch returned an unreadable response. Try again shortly.',
+    updateRequired: 'This version of the relay is out of date. Run the command again with the version shown in OLaunch.',
     hqRedirect: 'OLaunch returned a redirect, which the relay refuses to follow. Check --base.',
     insecurePerms: (p, fix) => [`${p} is readable or writable by other users, so the relay stopped.`, 'Fix the permissions with:', '', `  ${fix}`],
     notOwner: (p) => `${p} is owned by another user, so the relay stopped.`,
