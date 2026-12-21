@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Connect a local MCP server to OLaunch over one outbound, key-signed WebSocket. Nothing listens on your machine.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/olaunch-modules/olaunch-mcp-relay.git"
+  },
+  "homepage": "https://github.com/olaunch-modules/olaunch-mcp-relay#readme",
+  "bugs": {
+    "url": "https://github.com/olaunch-modules/olaunch-mcp-relay/issues"
+  },
   "type": "module",
   "bin": {
     "mcp-relay": "bin/mcp-relay.js"
