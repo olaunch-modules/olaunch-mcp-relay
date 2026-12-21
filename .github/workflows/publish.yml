@@ -52,4 +52,9 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - name: No install scripts and no dependencies
         run: node -e "const p=require('./package.json'); if (p.dependencies||p.optionalDependencies||p.peerDependencies||Object.keys(p.scripts||{}).some(s=>/^(pre|post)?install$|^prepare$/.test(s))) process.exit(1)"
+      # The first release only: npm can add a trusted publisher once the package exists, so 0.1.0
+      # publishes with a short-lived granular token kept as this environment's NPM_TOKEN secret.
+      # Delete the secret and these two env lines once the trusted publisher is set.
       - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

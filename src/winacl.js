@@ -20,7 +20,8 @@ $sidType = [System.Security.Principal.SecurityIdentifier]
 'USER ' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 foreach ($p in ($env:OLAUNCH_RELAY_ACL_PATHS -split '\\|')) {
   if ($p -eq '') { continue }
-  $acl = Get-Acl -LiteralPath $p
+  if ([System.IO.Directory]::Exists($p)) { $acl = [System.IO.Directory]::GetAccessControl($p) }
+  else { $acl = [System.IO.File]::GetAccessControl($p) }
   'PATH ' + $p
   'OWNER ' + $acl.GetOwner($sidType).Value
   foreach ($r in $acl.GetAccessRules($true, $true, $sidType)) {
@@ -32,6 +33,16 @@ foreach ($p in ($env:OLAUNCH_RELAY_ACL_PATHS -split '\\|')) {
 function system32(file) {
   const root = process.env.SystemRoot || process.env.SYSTEMROOT || 'C:\\Windows';
   return path.win32.join(root, 'System32', file);
+}
+
+// The environment for Windows PowerShell 5.1. A PSModulePath inherited from PowerShell 7 points
+// 5.1 at modules it can't load, so it is left out and 5.1 uses its own default.
+export function windowsPowerShellEnv(extra = {}, env = process.env) {
+  const out = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toUpperCase() !== 'PSMODULEPATH') out[key] = value;
+  }
+  return { ...out, ...extra };
 }
 
 // Parses the script's output into {userSid, paths: {path: {owner, aces: [{sid, allow, rights, inheritOnly}]}}}.
@@ -76,7 +87,7 @@ export function readAcls(paths, run = spawnSync) {
     '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
     '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64'),
   ], {
-    env: { ...process.env, OLAUNCH_RELAY_ACL_PATHS: paths.join('|') },
+    env: windowsPowerShellEnv({ OLAUNCH_RELAY_ACL_PATHS: paths.join('|') }),
     encoding: 'utf8',
     windowsHide: true,
     timeout: 30000,

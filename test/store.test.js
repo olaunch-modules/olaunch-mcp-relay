@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store, StoreError, relayPaths, relayRoot } from '../src/store.js';
-import { parseAclReport, aclProblems, lockdownArgs, lockdownCommand, SYSTEM_SID, ADMINS_SID } from '../src/winacl.js';
+import { parseAclReport, aclProblems, lockdownArgs, lockdownCommand, SYSTEM_SID, ADMINS_SID, windowsPowerShellEnv } from '../src/winacl.js';
 
 const posix = process.platform !== 'win32';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'relay-store-'));
@@ -178,4 +178,9 @@ test('Windows: the real ACL of a new relay folder is private', { skip: process.p
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('Windows ACL check: a PowerShell 7 module path is not passed to Windows PowerShell', () => {
+  const env = windowsPowerShellEnv({ OLAUNCH_RELAY_ACL_PATHS: 'a|b' }, { PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', Path: 'C:\\Windows', psmodulepath: 'x' });
+  assert.deepEqual(env, { Path: 'C:\\Windows', OLAUNCH_RELAY_ACL_PATHS: 'a|b' });
 });
